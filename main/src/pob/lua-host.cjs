@@ -89,7 +89,7 @@ class LuaHost {
     }
 
     // Preload dependent DLLs from runtimePath so LuaJIT package.loadlib resolves them.
-    for (const dep of ['zlib1.dll', 'libcurl.dll', 'lcurl.dll']) {
+    for (const dep of process.platform === 'win32' ? ['zlib1.dll', 'libcurl.dll', 'lcurl.dll'] : []) {
       const depPath = path.join(this.config.runtimePath, dep);
       if (fs.existsSync(depPath)) {
         try {
@@ -104,7 +104,7 @@ class LuaHost {
     try {
       lua = koffi.load(this.config.luaDll);
     } catch (err) {
-      throw new PobError('POB_BOOT_FAILED', `Failed to load lua51.dll: ${err?.message || err}`, {
+      throw new PobError('POB_BOOT_FAILED', `Failed to load ${path.basename(this.config.luaDll)}: ${err?.message || err}`, {
         luaDll: this.config.luaDll,
       });
     }
@@ -297,7 +297,8 @@ class LuaHost {
       `POE2VALUE_SIMPLEGRAPHIC_DEF = "${luaQuote(simplegraphicDef)}"`,
       `POE2VALUE_POB_PROGRAM = "${luaQuote(src)}"`,
       `package.path = table.concat({ "${luaQuote(src)}/?.lua", "${luaQuote(src)}/?/init.lua", "${luaQuote(luaModules)}/?.lua", "${luaQuote(luaModules)}/?/init.lua", package.path }, ";")`,
-      `package.cpath = table.concat({ "${luaQuote(runtime)}/?.dll", package.cpath }, ";")`,
+      // PoB's native modules are Windows DLLs: elsewhere the headless wrapper stands in for the one it needs.
+      ...(process.platform === 'win32' ? [`package.cpath = table.concat({ "${luaQuote(runtime)}/?.dll", package.cpath }, ";")`] : []),
       `arg = { [0] = "${luaQuote(workerInit)}" }`,
       `io.stdout:setvbuf("no")`,
       `io.stdout = io.stderr`,

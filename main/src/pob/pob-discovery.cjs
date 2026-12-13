@@ -1,6 +1,7 @@
 'use strict';
 /** Local PoB2 discovery and path validation; build import is in pob-import.cjs. */
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
@@ -199,7 +200,8 @@ function resolvePobLayout(rawPath) {
   }
 
   const luaModulesPath = path.join(runtimePath, 'lua');
-  const luaDll = path.join(runtimePath, 'lua51.dll');
+  // PoB2 only ships its LuaJIT as a Windows DLL: elsewhere the system's LuaJIT runs the same Lua files.
+  const luaDll = process.platform === 'win32' ? path.join(runtimePath, 'lua51.dll') : 'libluajit-5.1.so.2';
   return {
     pobPath,
     layout: ident.layout,
@@ -225,7 +227,7 @@ function validatePobPath(rawPath) {
     ['Modules/Main.lua', path.join(resolved.programPath, 'Modules', 'Main.lua'), isFile],
     ['Modules/Build.lua', path.join(resolved.programPath, 'Modules', 'Build.lua'), isFile],
     ['Data/ModItem.lua', path.join(resolved.programPath, 'Data', 'ModItem.lua'), isFile],
-    ['lua51.dll', resolved.luaDll, isFile],
+    ...(process.platform === 'win32' ? [['lua51.dll', resolved.luaDll, isFile]] : []),
     ['lua/xml.lua', path.join(resolved.luaModulesPath, 'xml.lua'), isFile],
   ];
   for (const name of LUA_FILES) {
@@ -447,6 +449,26 @@ function shortcutLocations(env = process.env) {
   return found;
 }
 
+// Linux: PoB2 is a Windows program, so it is a portable folder somewhere in the home or an install in the default
+// Wine prefix. The same searches run with those two standing in for the Windows folders.
+function linuxEnv(home = os.homedir()) {
+  return {
+    ...process.env,
+    USERPROFILE: home,
+    APPDATA: path.join(home, '.wine', 'drive_c', 'users', os.userInfo().username, 'AppData', 'Roaming'),
+  };
+}
+
+// Linux names Documents/Downloads/Desktop in the system language: every visible folder of the home is looked into.
+function homeFolders(home) {
+  try {
+    const dirs = fs.readdirSync(home, { withFileTypes: true }).filter((ent) => ent.isDirectory() && !ent.name.startsWith('.'));
+    return [home, ...dirs.slice(0, SCAN_MAX_CHILDREN_PER_ROOT).map((ent) => path.join(home, ent.name))];
+  } catch {
+    return [];
+  }
+}
+
 function standardLocations(env = process.env) {
   const candidates = [];
   const stdName = POB_DIR_NAMES[0];
@@ -495,6 +517,7 @@ function shallowScanLocations(env = process.env, deadlineMs = Date.now() + DISCO
   const profile = String(env.USERPROFILE || '').trim();
   if (profile) {
     roots.push(path.join(profile, 'Documents'), path.join(profile, 'Downloads'), path.join(profile, 'Desktop'));
+    if (process.platform !== 'win32') roots.push(...homeFolders(profile));
   }
   for (const v of ['OneDrive', 'OneDriveConsumer', 'OneDriveCommercial']) {
     const base = String(env[v] || '').trim();
@@ -570,8 +593,7 @@ function toWireCandidate(c) {
   };
 }
 
-function discoverPobInstallations(savedPath = '') {
-  const env = process.env;
+function discoverPobInstallations(savedPath = '', env = process.platform === 'win32' ? process.env : linuxEnv()) {
   const deadline = Date.now() + DISCOVERY_TIME_BUDGET_MS;
   const proposals = [];
 

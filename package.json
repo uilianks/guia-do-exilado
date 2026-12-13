@@ -27,6 +27,7 @@
     "test:x11": "node --no-warnings scripts/test-x11-keys.mjs",
     "test:verdict": "node --no-warnings scripts/test-pob-verdict.mjs",
     "test:card-tiers": "node --no-warnings scripts/test-card-tiers.mjs",
+    "test:pob-discovery": "node --no-warnings scripts/test-pob-discovery.mjs",
     "test:lootfilter": "node --no-warnings scripts/test-lootfilter.mjs",
     "test:tree": "node --no-warnings scripts/test-tree-geometry.mjs",
     "test:keys": "node --no-warnings scripts/test-one-press.mjs",

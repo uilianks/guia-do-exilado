@@ -29,7 +29,43 @@ function require(name)
 	return l_require(name)
 end
 
-dofile(POE2VALUE_POB_PROGRAM .. "/Launch.lua")
+-- utf8 stand-in: begin
+-- Outside Windows PoB's lua-utf8.dll cannot load. The headless run only reaches it to group digits
+-- (formatNumSep): reverse and sub keep whole characters, the rest is the byte-wise string library.
+if not pcall(l_require, "lua-utf8") then
+	local function chars(s)
+		local t = { }
+		for c in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+			t[#t + 1] = c
+		end
+		return t
+	end
+	package.loaded["lua-utf8"] = setmetatable({
+		reverse = function(s)
+			local t = chars(s)
+			for i = 1, math.floor(#t / 2) do
+				t[i], t[#t - i + 1] = t[#t - i + 1], t[i]
+			end
+			return table.concat(t)
+		end,
+		sub = function(s, i, j)
+			local t = chars(s)
+			i, j = i or 1, j or -1
+			if i < 0 then i = #t + i + 1 end
+			if j < 0 then j = #t + j + 1 end
+			return table.concat(t, "", math.max(i, 1), math.min(j, #t))
+		end,
+	}, { __index = string })
+end
+-- utf8 stand-in: end
+
+-- Launch.lua opens with a "#@ SimpleGraphic" line. PoB's own LuaJIT skips it, newer LuaJIT builds only skip "#!":
+-- the line is blanked here (line numbers stay the same) so every LuaJIT loads the file.
+local launchPath = POE2VALUE_POB_PROGRAM .. "/Launch.lua"
+local launchFile = assert(io.open(launchPath, "rb"))
+local launchSource = launchFile:read("*a"):gsub("^#[^\r\n]*", "")
+launchFile:close()
+assert(loadstring(launchSource, "@" .. launchPath))()
 
 -- Prevent loading ModCache, matching PoB's upstream headless wrapper.
 __mainObject__.continuousIntegrationMode = os.getenv("CI")

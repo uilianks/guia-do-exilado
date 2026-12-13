@@ -77,16 +77,21 @@ class PobWorker {
 
   _spawnHostProcess() {
     const hostScript = path.join(__dirname, 'pob-host-process.cjs');
+    // PoB tells a missing file from a real error by the C library's English text ("No such file or directory"),
+    // and outside Windows that text follows the system language.
+    const env = process.platform === 'win32' ? process.env : { ...process.env, LC_ALL: 'C' };
     if (process.versions && process.versions.electron) {
       const { utilityProcess } = require('electron');
       return utilityProcess.fork(hostScript, [], {
         stdio: 'pipe',
         serviceName: 'PoB2 Lua Host',
+        env,
       });
     }
     return fork(hostScript, [], {
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       windowsHide: true,
+      env,
     });
   }
 
