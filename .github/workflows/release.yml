@@ -1,5 +1,5 @@
-# Check build of the EXEs (portable + installer) straight from the repository code.
-# Runs only manually (Run workflow); the EXEs are kept as run artifacts, nothing is published.
+# Check build of the EXEs (portable + installer) and of the Linux AppImage straight from the repository code.
+# Runs only manually (Run workflow); the files are kept as run artifacts, nothing is published.
 # Official Releases are published by scripts/publish-release.ps1, with the SHA-256 on the page.
 
 name: Build
@@ -28,4 +28,21 @@ jobs:
           path: |
             release/*-portatil.exe
             release/*-instalador.exe
+          if-no-files-found: error
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx electron-builder --linux --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guia-do-exilado-linux
+          path: release/*.AppImage
           if-no-files-found: error

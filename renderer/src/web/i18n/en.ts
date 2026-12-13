@@ -819,6 +819,7 @@ export const EN: Record<string, string> = {
   'update.kind.installed': 'installed',
   'update.kind.portable': 'portable',
   'update.kind.dev': 'development',
+  'update.kind.linux': 'Linux',
   'update.checkNow': 'Check now',
   'update.checking': 'Checking…',
   'update.upToDate': 'You are on the latest version.',

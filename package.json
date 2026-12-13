@@ -24,6 +24,7 @@
     "test:progress-export": "node --no-warnings scripts/test-progress-export.mjs",
     "test:focus": "node --no-warnings scripts/test-drop-focusable.mjs",
     "test:copy": "node --no-warnings scripts/test-item-copy.mjs",
+    "test:x11": "node --no-warnings scripts/test-x11-keys.mjs",
     "test:verdict": "node --no-warnings scripts/test-pob-verdict.mjs",
     "test:card-tiers": "node --no-warnings scripts/test-card-tiers.mjs",
     "test:lootfilter": "node --no-warnings scripts/test-lootfilter.mjs",
@@ -77,6 +78,7 @@
     "dist": "npm run build && electron-builder --win",
     "dist:dir": "npm run build && electron-builder --win --dir",
     "dist:teste": "npm run build && electron-builder --win portable --config.directories.output=release-teste",
+    "dist:linux": "npm run build && electron-builder --linux",
     "icon": "electron scripts/make-icon.cjs"
   },
   "private": true,
@@ -171,6 +173,19 @@
     },
     "portable": {
       "artifactName": "${productName}-${version}-portatil.${ext}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Game",
+      "compression": "normal",
+      "artifactName": "guia-do-exilado-${version}.${ext}"
     },
     "compression": "maximum",
     "electronLanguages": [

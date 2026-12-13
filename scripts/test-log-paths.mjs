@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { findClientLogs, rankClientLogs } = require('../main/src/host-files/poe-paths.cjs');
+const { findClientLogs, rankClientLogs, steamLibraries } = require('../main/src/host-files/poe-paths.cjs');
 const { LogWatcher, parseLine } = require('../main/src/host-files/log-watcher.cjs');
 
 let checked = 0;
@@ -92,6 +92,27 @@ await test('real files on disk: Client.txt is picked over LatestClient.txt in th
     fs.rmSync(client);
     assert.equal((await findClientLogs([root]))[0].file, latest);
   } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+await test('Linux: Steam libraries come from libraryfolders.vdf, each one once even through a link', async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gde-steam-')));
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { value: 'linux' });
+  try {
+    const steam = path.join(root, 'Steam');
+    const second = path.join(root, 'second');
+    // ~/.steam/steam is a link like this one.
+    const link = path.join(root, 'link');
+    fs.mkdirSync(path.join(steam, 'steamapps'), { recursive: true });
+    fs.mkdirSync(path.join(second, 'steamapps'), { recursive: true });
+    fs.symlinkSync(steam, link, 'junction');
+    const entry = (i, dir) => `\t"${i}"\n\t{\n\t\t"path"\t\t${JSON.stringify(dir)}\n\t}\n`;
+    fs.writeFileSync(path.join(steam, 'steamapps', 'libraryfolders.vdf'), `"libraryfolders"\n{\n${entry(0, steam)}${entry(1, second)}}\n`);
+    assert.deepEqual(await steamLibraries([], [steam, link, path.join(root, 'missing')]), [steam, second]);
+  } finally {
+    Object.defineProperty(process, 'platform', platform);
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

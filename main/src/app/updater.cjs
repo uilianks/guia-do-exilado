@@ -52,7 +52,8 @@ class Updater {
     this.log = log || (() => {});
     this.current = process.env.GDE_FAKE_VERSION || app.getVersion();
     this.portableFile = process.env.PORTABLE_EXECUTABLE_FILE || null;
-    this.kind = !app.isPackaged ? 'dev' : this.portableFile ? 'portable' : 'installed';
+    // The releases only carry Windows EXEs: on Linux a new version is shown but never downloaded.
+    this.kind = !app.isPackaged ? 'dev' : process.platform === 'linux' ? 'linux' : this.portableFile ? 'portable' : 'installed';
     this.status = { state: 'idle', current: this.current, kind: this.kind };
     this.release = null;
     this.busy = false;
@@ -157,7 +158,7 @@ class Updater {
 
   async install() {
     if (this.busy || this.installing) return;
-    if (this.kind === 'dev') {
+    if (this.kind === 'dev' || this.kind === 'linux') {
       this.set({ state: 'error', error: tr('Atualização automática só funciona no EXE.', 'Automatic update only works in the packaged app.') });
       return;
     }

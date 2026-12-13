@@ -1,6 +1,6 @@
 'use strict';
 const { globalShortcut } = require('electron');
-const { foregroundInfo, sendAdvancedCopy, isKeyDown, keyRepeatDelayMs, vkOf } = require('../app/win32.cjs');
+const { foregroundInfo, sendAdvancedCopy, isKeyDown, keyRepeatDelayMs, vkOf, hotkeyFired } = require('../app/win32.cjs');
 const { createPressGuard } = require('./one-press.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
@@ -49,6 +49,7 @@ function tryRegister(accel, fn) {
     // register() returns false (no error) when another program already uses the combination.
     const onKey = () => {
       shared.lastHotkeyAt = Date.now();
+      hotkeyFired(accel);
       fn();
     };
     if (globalShortcut.register(accel, onKey)) return true;

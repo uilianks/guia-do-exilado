@@ -1,6 +1,6 @@
 'use strict';
 const { BrowserWindow, screen, globalShortcut, ipcMain } = require('electron');
-const { foregroundInfo } = require('../app/win32.cjs');
+const { foregroundInfo, hotkeyFired } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { PRELOAD } = require('../app/constants.cjs');
@@ -89,7 +89,10 @@ async function openMacroMenu() {
   );
   MACRO_KEYS.forEach((k, i) => {
     try {
-      globalShortcut.register(k, () => runMacro(i).catch((err) => dlog('macro: erro', { msg: err.message })));
+      globalShortcut.register(k, () => {
+        hotkeyFired(k);
+        runMacro(i).catch((err) => dlog('macro: erro', { msg: err.message }));
+      });
     } catch {
       /* key already taken */
     }

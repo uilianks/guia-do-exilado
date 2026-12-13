@@ -51,6 +51,20 @@
 
 **Vai ter para o PoE 1?** Sim, mas por enquanto o foco é o PoE 2.
 
+## Linux
+
+O jogo roda pelo Steam (Proton) e o Guia roda nativo ao lado dele, como AppImage (veja como gerar em [Para desenvolvedores](#para-desenvolvedores)):
+
+    chmod +x guia-do-exilado-*.AppImage
+    ./guia-do-exilado-*.AppImage
+
+- Precisa de X11 ou XWayland. Numa sessão Wayland o Guia já abre pelo XWayland, que é onde o jogo também roda.
+- Usa `libX11`, `libXtst` e `libXfixes` (presentes em praticamente toda distro). O AppImage precisa do FUSE 2 (`libfuse2`); sem ele, abra com `--appimage-extract-and-run`.
+- No KDE Plasma (Wayland) o sistema pode perguntar se o app pode controlar o teclado: é preciso permitir para as teclas chegarem ao jogo.
+- As teclas que o Guia envia ao jogo (copiar o item, `/hideout`, regex) saem quando você solta o atalho, não com ele ainda apertado.
+- A tecla padrão do item (CapsLock) continua ligando e desligando as maiúsculas; dá para trocar em Configurações.
+- Só no Windows por enquanto: o que depende do Path of Building 2 instalado (comparar item e Upgrader), a prévia dos sons do jogo no filtro e a atualização automática (o app avisa da versão nova e abre a página para baixar).
+
 ## Apoie o projeto
 
 O Guia do Exilado é e sempre vai ser gratuito, sem anúncios. Se ele te ajuda e você quiser apoiar, qualquer valor ajuda a manter o projeto andando.
@@ -62,8 +76,9 @@ O Guia do Exilado é e sempre vai ser gratuito, sem anúncios. Se ele te ajuda e
 Requisitos: Node.js 22+.
 
     npm install
-    npm run dev     # app com recarga
-    npm run dist    # gera instalador e portátil em release/
+    npm run dev          # app com recarga
+    npm run dist         # Windows: gera instalador e portátil em release/
+    npm run dist:linux   # Linux: gera o AppImage em release/
 
 ## Licença
 
@@ -98,6 +113,8 @@ Free companion app for **Path of Exile 2**, in English and Portuguese.
 - **Tools:** chat macros (F3), hideout (F5), alarms, notes and trades.
 
 Follows GGG's rules: one action per key, no screen reading, no memory access.
+
+**Linux:** the game runs through Steam (Proton) and the app runs natively next to it as an AppImage (`npm run dist:linux`). It needs X11 or XWayland (on a Wayland session it starts on XWayland by itself), `libXtst`/`libXfixes`, and FUSE 2 for the AppImage. Keys sent to the game go out when you release the hotkey. Windows-only for now: everything that needs Path of Building 2 installed, the game sound preview in the loot filter and the automatic update.
 
 **Support the project:** the app is free and always will be. If it helps you, you can chip in on [LivePix](https://livepix.gg/zahduk).
 

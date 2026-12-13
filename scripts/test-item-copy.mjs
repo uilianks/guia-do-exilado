@@ -25,6 +25,8 @@ const fakeKoffi = {
 };
 const koffiPath = require.resolve('koffi');
 require.cache[koffiPath] = { id: koffiPath, filename: koffiPath, loaded: true, exports: fakeKoffi };
+// The fake is a Windows keyboard: the Windows calls are the ones tested, on whatever system this runs.
+Object.defineProperty(process, 'platform', { value: 'win32' });
 const win32 = require('../main/src/app/win32.cjs');
 
 const CTRL = 0x11;

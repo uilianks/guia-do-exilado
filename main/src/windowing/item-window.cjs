@@ -126,7 +126,8 @@ function registerItemIpc() {
   // Only on a player click; the item text goes to the browser.
   ipcMain.on('item:craft', (_e, text) => openCraftOfExile(String(text ?? '')));
   ipcMain.on('item:interactive', (_e, on) => {
-    if (shared.itemWin && itemState.visible) shared.itemWin.setIgnoreMouseEvents(!on, { forward: true });
+    // Linux has no mouse forwarding, so the page never sees the cursor arrive: autoHideItem decides there.
+    if (shared.itemWin && itemState.visible && process.platform !== 'linux') shared.itemWin.setIgnoreMouseEvents(!on, { forward: true });
   });
 }
 
@@ -140,7 +141,10 @@ function autoHideItem() {
   const dist = Math.hypot(p.x - itemState.anchor.x, p.y - itemState.anchor.y);
   const tooOld = Date.now() - itemState.shownAt > 30000;
   const b = shared.itemWin.getBounds();
-  if (p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height) return;
+  const inside = p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height;
+  // Linux: the card takes the mouse while the cursor is over it (see 'item:interactive').
+  if (process.platform === 'linux') shared.itemWin.setIgnoreMouseEvents(!inside);
+  if (inside) return;
   const lostFocus = shared.lastFg.available && !shared.lastFg.poeFocused && !process.env.GDE_SNAPSHOT_DIR;
   if (dist > 220 || tooOld || lostFocus) hideItem();
 }

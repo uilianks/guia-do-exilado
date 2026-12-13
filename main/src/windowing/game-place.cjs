@@ -37,7 +37,9 @@ function gameBounds() {
   try {
     return screen.screenToDipRect(null, px);
   } catch {
-    return px;
+    // Windows-only call. X11 has one scale for the whole screen, so the conversion is a plain division.
+    const scale = screen.getPrimaryDisplay().scaleFactor || 1;
+    return { x: px.x / scale, y: px.y / scale, width: px.width / scale, height: px.height / scale };
   }
 }
 

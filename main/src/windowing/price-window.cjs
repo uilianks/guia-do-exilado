@@ -161,7 +161,8 @@ function startPriceCheck(locked) {
   const accel = locked ? shared.config?.hotkeys?.priceLocked : shared.config?.hotkeys?.priceCheck;
   priceState.pending = { locked, since: now, until: now + COPY_WAIT_MS };
   // With Shift in the hotkey the game only copies once the chord is let go (same as compare).
-  if (modifiersOf(accel).includes('shift')) {
+  // Outside Windows a key the player holds cannot be lifted, so every copy waits for the chord (see x11.cjs).
+  if (modifiersOf(accel).includes('shift') || process.platform !== 'win32') {
     priceState.copyId = copyItemAfterRelease(
       accel,
       () => {

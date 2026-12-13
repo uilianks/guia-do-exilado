@@ -1,8 +1,9 @@
 'use strict';
 const { BrowserWindow, app, shell } = require('electron');
+const path = require('node:path');
 const { foregroundInfo } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
-const { PRELOAD } = require('../app/constants.cjs');
+const { PRELOAD, RENDERER_DIR } = require('../app/constants.cjs');
 const { appZoom } = require('./zoom.cjs');
 const gameFocus = require('../shortcuts/game-focus.cjs');
 const overlays = require('./overlays.cjs');
@@ -50,6 +51,8 @@ function createMainWindow() {
     title: 'Guia do Exilado',
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#00000000', symbolColor: '#c9a27a', height: 40 },
+    // Windows takes the icon from the EXE; an AppImage has no installed icon for the taskbar to find.
+    ...(process.platform === 'linux' ? { icon: path.join(RENDERER_DIR, 'favicon.png') } : {}),
     webPreferences: {
       preload: PRELOAD,
       contextIsolation: true,

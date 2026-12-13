@@ -71,6 +71,13 @@ if (app.isPackaged) {
 // Development/tests: separate data folder (does not touch the real settings).
 if (process.env.GDE_USER_DATA) app.setPath('userData', process.env.GDE_USER_DATA);
 
+// Linux: overlays, global hotkeys and focus detection are X11, and so is the game under Proton. Chromium picks its
+// display backend before this file runs, so a start on Wayland is swapped for one on XWayland. In place (same
+// process) rather than app.relaunch(): an AppImage unmounts itself when its first process exits.
+if (process.platform === 'linux' && process.env.DISPLAY && app.commandLine.getSwitchValue('ozone-platform') === 'wayland') {
+  process.execve(process.execPath, [process.execPath, ...process.argv.slice(1), '--ozone-platform=x11'], process.env);
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
   process.exit(0);

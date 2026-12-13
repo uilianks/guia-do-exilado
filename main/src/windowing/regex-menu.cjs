@@ -1,6 +1,6 @@
 'use strict';
 const { BrowserWindow, screen, globalShortcut, clipboard, ipcMain } = require('electron');
-const { foregroundInfo, sendCtrlTap, isKeyDown, keyRepeatDelayMs, vkOf } = require('../app/win32.cjs');
+const { foregroundInfo, sendCtrlTap, isKeyDown, keyRepeatDelayMs, vkOf, hotkeyFired } = require('../app/win32.cjs');
 const { createPressGuard } = require('../shortcuts/one-press.cjs');
 const shared = require('../app/shared.cjs');
 const { PRELOAD } = require('../app/constants.cjs');
@@ -108,7 +108,10 @@ async function openRegexMenu() {
     },
   );
   for (const k of REGEX_KEYS) {
-    const send = () => overlays.send(shared.regexWin, 'regex:key', k);
+    const send = () => {
+      hotkeyFired(k);
+      overlays.send(shared.regexWin, 'regex:key', k);
+    };
     try {
       globalShortcut.register(k, REPEAT_KEYS.has(k) ? send : pressGuard.oncePerPress(k, send));
     } catch {

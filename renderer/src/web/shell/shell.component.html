@@ -73,7 +73,7 @@
             <span class="muted">{{ 'update.installing' | t }}</span>
           }
           @default {
-            @if (up.kind !== 'dev') {
+            @if (up.kind !== 'dev' && up.kind !== 'linux') {
               <button class="link" (click)="updates.install()">{{ 'update.install' | t }}</button>
             }
             <button class="link muted" (click)="openRelease(up.url)">{{ 'update.notes' | t }}</button>

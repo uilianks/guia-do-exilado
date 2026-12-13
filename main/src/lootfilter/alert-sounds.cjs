@@ -21,7 +21,8 @@ const wavCache = new Map();
 const decoding = new Map();
 
 const fileExists = (p) => fs.promises.access(p).then(() => true, () => false);
-const hasSounds = async (dir) => (await fileExists(path.join(dir, 'fmod.dll'))) && fileExists(path.join(dir, BANK));
+// The game's own fmod.dll does the decoding, and it only loads on Windows.
+const hasSounds = async (dir) => process.platform === 'win32' && (await fileExists(path.join(dir, 'fmod.dll'))) && fileExists(path.join(dir, BANK));
 
 // The install of the log the player picked comes first (`<install>/logs/Client.txt`); then the usual install places.
 async function installDir() {

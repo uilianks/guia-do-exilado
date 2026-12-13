@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { linuxSteamRoots, libraryPaths } = require('../host-files/poe-paths.cjs');
 
 // No spaces on purpose (`/itemfilter GuiaDoExilado`).
 const LOCAL_NAME = 'GuiaDoExilado';
@@ -31,8 +32,20 @@ function readHeader(text) {
   return header;
 }
 
-function gameDirCandidates(documentsDir, env = process.env) {
-  const roots = [documentsDir];
+// Linux: the game keeps its Documents inside its Proton prefix, in the Steam library it is installed in.
+function protonDocuments(steamRoots) {
+  const libs = steamRoots.flatMap((root) => {
+    try {
+      return [root, ...libraryPaths(fs.readFileSync(path.join(root, 'steamapps', 'libraryfolders.vdf'), 'utf8'))];
+    } catch {
+      return []; // no Steam there
+    }
+  });
+  return libs.map((lib) => path.join(lib, 'steamapps', 'compatdata', '2694490', 'pfx', 'drive_c', 'users', 'steamuser', 'Documents'));
+}
+
+function gameDirCandidates(documentsDir, env = process.env, steamRoots = process.platform === 'linux' ? linuxSteamRoots() : []) {
+  const roots = [...protonDocuments(steamRoots), documentsDir];
   for (const base of [env.OneDrive, env.OneDriveConsumer, env.OneDriveCommercial]) {
     if (base) roots.push(path.join(base, 'Documents'), path.join(base, 'Documentos'));
   }

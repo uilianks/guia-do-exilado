@@ -1,5 +1,6 @@
 'use strict';
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const LOG_NAMES = ['LatestClient.txt', 'Client.txt', 'KakaoClient.txt'];
@@ -25,6 +26,7 @@ const exists = (p) => withTimeout(fs.promises.access(p).then(() => true), false)
 const statOf = (p) => withTimeout(fs.promises.stat(p), null);
 
 async function drives() {
+  if (process.platform !== 'win32') return [];
   const letters = [];
   for (let c = 67; c <= 90; c++) letters.push(String.fromCharCode(c) + ':\\');
   // One at a time: a hung network drive holds a libuv thread until the OS gives up, and there are only 4.
@@ -33,23 +35,39 @@ async function drives() {
   return found;
 }
 
-async function steamLibraries(driveList) {
-  const candidates = [
-    'C:\\Program Files (x86)\\Steam',
-    'C:\\Program Files\\Steam',
-    ...driveList.map((d) => path.join(d, 'Steam')),
-    ...driveList.map((d) => path.join(d, 'SteamLibrary')),
+// Linux (the game runs under Proton): Steam from the distro package, Flatpak and Snap.
+function linuxSteamRoots(home = os.homedir()) {
+  return [
+    path.join(home, '.local', 'share', 'Steam'),
+    path.join(home, '.steam', 'steam'),
+    path.join(home, '.var', 'app', 'com.valvesoftware.Steam', '.local', 'share', 'Steam'),
+    path.join(home, 'snap', 'steam', 'common', '.local', 'share', 'Steam'),
   ];
+}
+
+const libraryPaths = (vdf) => [...String(vdf || '').matchAll(/"path"\s+"([^"]+)"/g)].map((m) => m[1].replace(/\\\\/g, '\\'));
+
+async function steamLibraries(driveList, linuxRoots = linuxSteamRoots()) {
+  const linux = process.platform === 'linux';
+  const candidates = linux
+    ? linuxRoots
+    : [
+        'C:\\Program Files (x86)\\Steam',
+        'C:\\Program Files\\Steam',
+        ...driveList.map((d) => path.join(d, 'Steam')),
+        ...driveList.map((d) => path.join(d, 'SteamLibrary')),
+      ];
   const found = await Promise.all(
     candidates.map(async (root) => {
       const roots = [];
       if (await exists(path.join(root, 'steamapps'))) roots.push(root);
-      const text = await withTimeout(fs.promises.readFile(path.join(root, 'steamapps', 'libraryfolders.vdf'), 'utf8'), null);
-      if (text) for (const m of text.matchAll(/"path"\s+"([^"]+)"/g)) roots.push(m[1].replace(/\\\\/g, '\\'));
+      roots.push(...libraryPaths(await withTimeout(fs.promises.readFile(path.join(root, 'steamapps', 'libraryfolders.vdf'), 'utf8'), null)));
       return roots;
     }),
   );
-  return [...new Set(found.flat())];
+  // ~/.steam/steam is a link to the real Steam folder: the same library must not show up twice.
+  const libs = linux ? await Promise.all(found.flat().map((lib) => withTimeout(fs.promises.realpath(lib), lib))) : found.flat();
+  return [...new Set(libs)];
 }
 
 function folderList(libs, driveList) {
@@ -123,4 +141,4 @@ async function findClientLogs(folders) {
   return rankClientLogs(found);
 }
 
-module.exports = { findClientLogs, rankClientLogs, gameFolders };
+module.exports = { findClientLogs, rankClientLogs, gameFolders, steamLibraries, linuxSteamRoots, libraryPaths };

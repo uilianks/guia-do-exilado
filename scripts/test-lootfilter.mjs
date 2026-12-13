@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const { parseFilter, serializeFilter, stripOnlineHeader, findTier } = require('../main/src/lootfilter/filter-parser.cjs');
 const { applyIntents, validateIntent } = require('../main/src/lootfilter/filter-intents.cjs');
 const { buildView } = require('../main/src/lootfilter/filter-view.cjs');
-const { readHeader, listOnlineFilters } = require('../main/src/lootfilter/filter-paths.cjs');
+const { readHeader, listOnlineFilters, gameDirCandidates } = require('../main/src/lootfilter/filter-paths.cjs');
 
 let errors = 0;
 let checked = 0;
@@ -724,6 +724,26 @@ test('the file text given to the merge counts the same as serializing the base',
   const base = sample();
   const incoming = [action(T3, 'SetFontSize', ['20']), action(T3, 'SetFontSize', ['38'])];
   assert.deepEqual(mergeIntents(base, [], incoming, SAMPLE), mergeIntents(base, [], incoming));
+});
+
+test('Linux: the game folder inside the Proton prefix of every Steam library comes before Documents', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-proton-'));
+  try {
+    const steam = path.join(root, 'Steam');
+    const second = path.join(root, 'second');
+    fs.mkdirSync(path.join(steam, 'steamapps'), { recursive: true });
+    fs.writeFileSync(path.join(steam, 'steamapps', 'libraryfolders.vdf'), `"path"\t\t${JSON.stringify(second)}\n`);
+    const inPrefix = path.join('steamapps', 'compatdata', '2694490', 'pfx', 'drive_c', 'users', 'steamuser', 'Documents', 'My Games', 'Path of Exile 2');
+    const documents = path.join(root, 'Documents');
+    assert.deepEqual(gameDirCandidates(documents, {}, [steam, path.join(root, 'missing')]), [
+      path.join(steam, inPrefix),
+      path.join(second, inPrefix),
+      path.join(documents, 'My Games', 'Path of Exile 2'),
+    ]);
+    assert.deepEqual(gameDirCandidates(documents, {}, []), [path.join(documents, 'My Games', 'Path of Exile 2')]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `Filtro de itens: ${checked} testes ok.`);
