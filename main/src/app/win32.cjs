@@ -312,6 +312,9 @@ function sendAdvancedCopy() {
   const VK_MENU = 0x12;
   const VK_C = 0x43;
   const KEYUP = 0x0002;
+  // X11 only: a Ctrl the player still holds from the shortcut is not waited for (see usesModifiers in x11.cjs).
+  // Alt is: its other side is AltGr on many layouts, so the app could not hold it down by itself.
+  a.usesModifiers?.([VK_CONTROL]);
   kb(a, VK_CONTROL, 0);
   setTimeout(() => kb(a, VK_MENU, 0), 8);
   setTimeout(() => kb(a, VK_C, 0), 16);
@@ -441,6 +444,13 @@ function sameWindow(h1, h2) {
   } catch {
     return false;
   }
+}
+
+// X11 only: the window manager does not manage an overlay, so Electron's focus() changes nothing there and the app
+// hands the keyboard over itself. restoreForeground, or a click outside the overlay, puts it back.
+function focusOverlay(win) {
+  const a = load();
+  if (a && a.takeKeyboard) a.takeKeyboard(win.getNativeWindowHandle().readUInt32LE(0));
 }
 
 function restoreForeground(hwnd) {
@@ -642,4 +652,4 @@ function gameWindowBelow(handle) {
   return null;
 }
 
-module.exports = { hotkeyFired, runningGameFolder, copyItemAfterRelease, cancelCopyAfterRelease, sameWindow, gameWindowBelow, gameClientRect, windowZOrder, watchForeground, setExtraTitle, foregroundHandle, restoreForeground, focusGameWindow, copyItemForPrice, copyDeadline, COPY_WAIT_MS, modifiersOf, foregroundInfo, foregroundGameElevated, gameWindowExists, sendAdvancedCopy, clipboardSequence, sendChatPaste, isKeyDown, keyRepeatDelayMs, vkOf, sendKeyTap, sendCtrlTap };
+module.exports = { hotkeyFired, focusOverlay, runningGameFolder, copyItemAfterRelease, cancelCopyAfterRelease, sameWindow, gameWindowBelow, gameClientRect, windowZOrder, watchForeground, setExtraTitle, foregroundHandle, restoreForeground, focusGameWindow, copyItemForPrice, copyDeadline, COPY_WAIT_MS, modifiersOf, foregroundInfo, foregroundGameElevated, gameWindowExists, sendAdvancedCopy, clipboardSequence, sendChatPaste, isKeyDown, keyRepeatDelayMs, vkOf, sendKeyTap, sendCtrlTap };

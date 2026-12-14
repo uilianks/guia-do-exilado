@@ -73,6 +73,8 @@ function connect(koffi, POE_EXE) {
   const XNextEvent = X.func('int XNextEvent(void* dpy, void* event)');
   const XRefreshKeyboardMapping = X.func('int XRefreshKeyboardMapping(void* event)');
   const XQueryKeymap = X.func('int XQueryKeymap(void* dpy, _Out_ uint8_t* keys)');
+  const XGetInputFocus = X.func('int XGetInputFocus(void* dpy, _Out_ unsigned long* win, _Out_ int* revertTo)');
+  const XSetInputFocus = X.func('int XSetInputFocus(void* dpy, unsigned long win, int revertTo, unsigned long time)');
   const XKeysymToKeycode = X.func('uint8_t XKeysymToKeycode(void* dpy, unsigned long keysym)');
   const XQueryPointer = X.func('int XQueryPointer(void* dpy, unsigned long win, _Out_ unsigned long* root, _Out_ unsigned long* child, _Out_ int* rootX, _Out_ int* rootY, _Out_ int* winX, _Out_ int* winY, _Out_ unsigned int* mask)');
   const XGetGeometry = X.func('int XGetGeometry(void* dpy, unsigned long win, _Out_ unsigned long* root, _Out_ int* x, _Out_ int* y, _Out_ unsigned int* width, _Out_ unsigned int* height, _Out_ unsigned int* border, _Out_ unsigned int* depth)');
@@ -158,6 +160,68 @@ function connect(koffi, POE_EXE) {
     return pressed(keycodeOf(keysym)) || pressed(keycodeOf(RIGHT_SIDE[keysym]));
   }
 
+  // An overlay is outside the window manager, which therefore never gives it the keyboard and never takes it back.
+  // The app hands the keyboard over itself when a text field of an overlay is clicked, and puts it back where it was
+  // on the first click outside that overlay, or when the foreground is restored (SetForegroundWindow).
+  const KEYBOARD_POLL_MS = 15; // shorter than a mouse click
+  const REVERT_TO_POINTER_ROOT = 1; // the overlay vanishes with the keyboard: the game is the window under the pointer
+  const ANY_BUTTON = Object.values(BUTTON_MASKS).reduce((all, mask) => all | mask, 0);
+  let lent = null;
+
+  function inputFocus() {
+    const win = [0];
+    XGetInputFocus(dpy, win, [0]);
+    return win[0];
+  }
+
+  // Whether a mouse button is down, and whether the pointer is off the window (a window that is gone counts as off).
+  function mouseOver(win) {
+    const x = [0];
+    const y = [0];
+    const mask = [0];
+    XQueryPointer(dpy, root, [0], [0], x, y, [0], [0], mask);
+    const down = (mask[0] & ANY_BUTTON) !== 0;
+    if (!down) return { down, outside: false };
+    const left = [0];
+    const top = [0];
+    const width = [0];
+    const height = [0];
+    if (!XGetGeometry(dpy, win, [0], [0], [0], width, height, [0], [0]) || !XTranslateCoordinates(dpy, win, root, 0, 0, left, top, [0])) return { down, outside: true };
+    return { down, outside: x[0] < left[0] || x[0] >= left[0] + width[0] || y[0] < top[0] || y[0] >= top[0] + height[0] };
+  }
+
+  function giveKeyboardBack() {
+    if (!lent) return;
+    const { win, back, timer } = lent;
+    lent = null;
+    clearInterval(timer);
+    // Somewhere else by now (the player switched windows): it is left there.
+    guarded(() => inputFocus() === win && XSetInputFocus(dpy, back, REVERT_TO_POINTER_ROOT, 0));
+  }
+
+  function takeKeyboard(win) {
+    guarded(() => {
+      const now = inputFocus();
+      if (now === win) return;
+      const back = lent ? lent.back : now;
+      if (lent) clearInterval(lent.timer);
+      XSetInputFocus(dpy, win, REVERT_TO_POINTER_ROOT, 0);
+      // Only a press that starts outside counts: the button is still down from the click on the text field, and a
+      // drag that began inside (selecting text) may leave the window.
+      let wasDown = true;
+      const timer = setInterval(
+        () =>
+          guarded(() => {
+            const { down, outside } = mouseOver(win);
+            if (inputFocus() !== win || (down && !wasDown && outside)) giveKeyboardBack();
+            wasDown = down;
+          }),
+        KEYBOARD_POLL_MS,
+      );
+      lent = { win, back, timer };
+    });
+  }
+
   // XFixes tells about every new clipboard owner, repeated copies included: the Windows clipboard sequence number.
   let clipboardCopies = 0;
   const fixesBase = [0];
@@ -181,19 +245,40 @@ function connect(koffi, POE_EXE) {
   // - a global shortcut holds the whole keyboard until its own keys go up, so keys sent meanwhile reach the app, not the game;
   // - a key the player is holding cannot be lifted by the app (a Wayland desktop ignores the release).
   // So what the app sends is held back until the player lets go of the shortcut that fired, then goes out with the same gaps.
+  // One exception: a modifier the keys being sent press anyway (usesModifiers) is not waited for.
   const HOLD_MAX_MS = 10000;
   const HOLD_POLL_MS = 5;
   let firedKeys = [];
   let held = null;
-  const sent = new Set();
+  const sent = new Map(); // key the app was asked to press -> key it really pressed (see fake)
+
+  // The same modifier on the other side of the keyboard; 0 when the layout has none (a right Alt that is AltGr).
+  function otherSide(keycode) {
+    for (const [left, right] of Object.entries(RIGHT_SIDE)) {
+      const sides = [keycodeOf(Number(left)), keycodeOf(right)];
+      if (sides.includes(keycode)) return sides[0] === keycode ? sides[1] : sides[0];
+    }
+    return 0;
+  }
 
   // A key the app itself is pressing right now is not the player's.
   const playerHolds = () => (firedKeys = firedKeys.filter((vk) => isDown(vk) && !sent.has(keycodeOf(keysymOf(vk))))).length > 0;
 
   function fake(keycode, press) {
-    if (press) sent.add(keycode);
-    else if (!sent.delete(keycode)) return; // not a key the app pressed: left to the player
-    XTestFakeKeyEvent(dpy, keycode, press ? 1 : 0, 0);
+    let real = sent.get(keycode);
+    if (press && !real) {
+      real = keycode;
+      XQueryKeymap(dpy, keys);
+      // Already held by the player: the app never presses or lifts the player's own key. A modifier goes down on its
+      // other side instead, so the game keeps seeing it even if the player lets go in the middle of the keys.
+      if (pressed(keycode)) real = otherSide(keycode);
+      if (!real || (real !== keycode && pressed(real))) return;
+      sent.set(keycode, real);
+    } else if (!press) {
+      if (!real) return; // not a key the app pressed: left to the player
+      sent.delete(keycode);
+    }
+    XTestFakeKeyEvent(dpy, real, press ? 1 : 0, 0);
     XFlush(dpy);
   }
 
@@ -223,7 +308,7 @@ function connect(koffi, POE_EXE) {
   function holdBack() {
     const hold = { events: [], since: Date.now(), front: property(root, NET_ACTIVE_WINDOW)[0], timer: null };
     hold.timer = setInterval(() => {
-      if (property(root, NET_ACTIVE_WINDOW)[0] !== hold.front || Date.now() - hold.since > HOLD_MAX_MS) drop(hold);
+      if (lent || property(root, NET_ACTIVE_WINDOW)[0] !== hold.front || Date.now() - hold.since > HOLD_MAX_MS) drop(hold);
       else if (!playerHolds()) replay(hold);
     }, HOLD_POLL_MS);
     return hold;
@@ -235,14 +320,22 @@ function connect(koffi, POE_EXE) {
     hotkeyFired: (vks) => {
       firedKeys = [...new Set([...firedKeys, ...vks])];
     },
+    // The keys sent next press these modifiers themselves (the Ctrl of the item copy): the player may keep them down
+    // after the shortcut, as holding Ctrl is what keeps the price window open.
+    usesModifiers: (vks) => {
+      firedKeys = firedKeys.filter((vk) => !vks.includes(vk));
+    },
     GetForegroundWindow: () => property(root, NET_ACTIVE_WINDOW)[0] || null,
     GetClassNameW: (win, buf) => copyTo(buf, classOf(win)),
     GetWindowTextW: (win, buf) => copyTo(buf, titleOf(win)),
     FindWindowW: (cls) => property(root, NET_CLIENT_LIST).find((win) => classOf(win) === cls) || null,
     IsIconic: (win) => property(win, NET_WM_STATE).includes(NET_WM_STATE_HIDDEN),
+    // X11 only: Electron's focus() does nothing for an overlay (see takeKeyboard above).
+    takeKeyboard,
     // Asked as a pager (2), like a taskbar click: the window manager does not treat it as an app stealing focus.
     SetForegroundWindow: (win) =>
       guarded(() => {
+        giveKeyboardBack();
         const message = { type: 33, serial: 0, sendEvent: 1, display: dpy, window: win, messageType: NET_ACTIVE_WINDOW, format: 32, data: [2, 0, 0, 0, 0] };
         return XSendEvent(dpy, root, 0, (1 << 20) | (1 << 19), message) !== 0; // SubstructureRedirect | SubstructureNotify
       }),
@@ -268,6 +361,8 @@ function connect(koffi, POE_EXE) {
       const keycode = keycodeOf(keysymOf(vk));
       if (!keycode) return;
       const press = !(flags & KEYUP);
+      // An overlay of the app has the keyboard: keys meant for the game would be typed into it.
+      if (press && lent) return;
       if (!held && !(press && playerHolds())) return fake(keycode, press);
       held ??= holdBack();
       held.events.push({ at: Date.now(), keycode, press });

@@ -1,7 +1,7 @@
 'use strict';
 // Nothing is read from the screen and no key is sent; the window only takes focus while the player types in its search.
 const { BrowserWindow, screen, ipcMain } = require('electron');
-const { foregroundInfo, foregroundHandle, restoreForeground, focusGameWindow } = require('../app/win32.cjs');
+const { foregroundInfo, foregroundHandle, restoreForeground, focusGameWindow, focusOverlay } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { PRELOAD } = require('../app/constants.cjs');
@@ -158,6 +158,7 @@ async function takeFocus() {
     if (win.isDestroyed() || !runesState.visible) return false;
     if (win.isFocused()) return true;
     win.focus();
+    focusOverlay(win);
   }
   await sleep(FOCUS_CHECKS_MS[FOCUS_CHECKS_MS.length - 1]);
   if (!win.isDestroyed() && runesState.visible && win.isFocused()) return true;

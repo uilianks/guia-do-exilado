@@ -1,6 +1,6 @@
 'use strict';
 const { BrowserWindow, screen, ipcMain } = require('electron');
-const { modifiersOf, foregroundInfo, foregroundHandle, copyItemForPrice, copyItemAfterRelease, cancelCopyAfterRelease, copyDeadline, COPY_WAIT_MS, restoreForeground, isKeyDown } = require('../app/win32.cjs');
+const { modifiersOf, foregroundInfo, foregroundHandle, copyItemForPrice, copyItemAfterRelease, cancelCopyAfterRelease, copyDeadline, COPY_WAIT_MS, restoreForeground, focusOverlay, isKeyDown } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { DRAG_MS, PRELOAD } = require('../app/constants.cjs');
 const { dlog } = require('../app/debug-log.cjs');
@@ -161,7 +161,8 @@ function startPriceCheck(locked) {
   const accel = locked ? shared.config?.hotkeys?.priceLocked : shared.config?.hotkeys?.priceCheck;
   priceState.pending = { locked, since: now, until: now + COPY_WAIT_MS };
   // With Shift in the hotkey the game only copies once the chord is let go (same as compare).
-  // Outside Windows a key the player holds cannot be lifted, so every copy waits for the chord (see x11.cjs).
+  // Outside Windows a key the player holds cannot be lifted, so every copy waits for the letter to go up; Ctrl may
+  // stay down (see x11.cjs).
   if (modifiersOf(accel).includes('shift') || process.platform !== 'win32') {
     priceState.copyId = copyItemAfterRelease(
       accel,
@@ -284,6 +285,7 @@ function registerPriceIpc() {
     if (!shared.priceWin.isFocused()) priceState.prevFg = foregroundHandle();
     shared.priceWin.setFocusable(true);
     shared.priceWin.focus();
+    focusOverlay(shared.priceWin);
   });
   ipcMain.on('price:blur', () => {
     if (!shared.priceWin || shared.priceWin.isDestroyed()) return;
